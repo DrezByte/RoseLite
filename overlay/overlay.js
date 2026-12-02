@@ -1013,7 +1013,7 @@ async function loadMarket(el, it) {
   try { r = await ipcRenderer.invoke('market', it.item_type_id, it.game_item_id); }
   catch { r = { ok: false, status: 0, data: null }; }
   if (!el.isConnected) return;                          // navigated away mid-fetch
-  if (r.status === 401) { if (mk) mk.textContent = T().connectRose; return; }
+  if (r.status === 401) { if (mk) mk.innerHTML = roseLink(); return; }
   const h = r.ok && r.data && r.data.history;
   if (!h || !h.length) { if (mk) mk.textContent = r.ok ? T().marketNA : T().marketErr; return; }
   const latest = h[h.length - 1];
@@ -1351,17 +1351,73 @@ const MKSTR = {
         trending: 'Trending', browse: 'Market', find: 'Search an item…', pickChart: 'Select an item to chart its price.',
         sortChange: 'Movers', sortPrice: 'Price', sortUpdated: 'Recent', sortQty: 'Qty', sortName: 'Name',
         updated: 'updated', d7: '7d', d30: '30d', d90: '90d', tLine: 'Price', tQty: 'Quantity', retry: 'Try again',
-        qty: 'qty', sellers: 'sellers', offline: 'Market data is unavailable. Check your connection or roseutils token, then try again.' },
+        qty: 'qty', sellers: 'sellers', offline: 'Market data is unavailable. Check your connection, then try again.' },
   fr: { watch: 'Liste de suivi', watchEmpty: 'Épinglez des objets (☆ sur leur page) pour suivre leur prix.',
         trending: 'Tendances', browse: 'Marché', find: 'Chercher un objet…', pickChart: 'Sélectionnez un objet pour afficher son prix.',
         sortChange: 'Variation', sortPrice: 'Prix', sortUpdated: 'Récents', sortQty: 'Qté', sortName: 'Nom',
         updated: 'màj', d7: '7j', d30: '30j', d90: '90j', tLine: 'Prix', tQty: 'Quantité', retry: 'Réessayer',
-        qty: 'qté', sellers: 'vendeurs', offline: 'Les données du marché sont indisponibles. Vérifiez votre connexion ou le token roseutils, puis réessayez.' },
+        qty: 'qté', sellers: 'vendeurs', offline: 'Les données du marché sont indisponibles. Vérifiez votre connexion, puis réessayez.' },
 };
 const MK = () => MKSTR[lang] || MKSTR.en;
 
+// --- roseutils connection ---------------------------------------------------
+// Market data comes from roseutils, which signs people in through Discord. Main
+// owns the session ('rose-login' opens roseutils' own login in a sandboxed
+// window); the renderer only asks for it and reacts to 'rose-auth'.
+const roseStr = () => lang === 'fr' ? {
+  connect: 'Se connecter avec Discord', disconnect: 'Se déconnecter', checking: 'Vérification…',
+  on: 'Connecté à roseutils. Les prix du marché sont actifs.',
+  off: 'Non connecté. Les prix du marché viennent de roseutils, qui utilise une connexion Discord.',
+  prompt: 'Connectez roseutils pour voir les prix du marché. La connexion passe par Discord, sur le site de roseutils.',
+  note: 'RoseLite ne voit jamais votre mot de passe Discord. La session reste sur ce PC.',
+} : {
+  connect: 'Connect with Discord', disconnect: 'Disconnect', checking: 'Checking…',
+  on: 'Connected to roseutils. Market prices are live.',
+  off: 'Not connected. Market prices come from roseutils, which signs you in with Discord.',
+  prompt: 'Connect roseutils to see market prices. Sign-in goes through Discord, on the roseutils site.',
+  note: 'RoseLite never sees your Discord password. The session stays on this PC.',
+};
+const roseConnect = () => ipcRenderer.invoke('rose-login').catch(() => {});
+// Inline "connect" affordance for a price cell / chart slot (delegated click below).
+const roseLink = () => `<button class="rose-link" type="button" data-rose-connect>${esc(T().connectRose || STR.en.connectRose)}</button>`;
+document.addEventListener('click', (e) => {
+  if (e.target.closest && e.target.closest('[data-rose-connect]')) roseConnect();
+});
+function renderRose(container) {
+  if (!container) return;
+  const r = roseStr();
+  container.innerHTML = `<div class="backup-box">
+    <p class="section-note" data-rose-status role="status" aria-live="polite">${esc(r.checking)}</p>
+    <div class="backup-actions"><button class="lang-btn" data-rose-btn disabled>${esc(r.connect)}</button></div>
+    <p class="settings-control-note">${esc(r.note)}</p></div>`;
+  const status = container.querySelector('[data-rose-status]');
+  const btn = container.querySelector('[data-rose-btn]');
+  let connected = false;
+  btn.addEventListener('click', async () => {
+    if (!connected) { roseConnect(); return; }
+    btn.disabled = true;
+    try { await ipcRenderer.invoke('rose-logout'); } catch { /* 'rose-auth' repaints either way */ }
+    if (container.isConnected) renderRose(container);
+  });
+  ipcRenderer.invoke('rose-status').then((s) => s, () => ({ connected: false })).then((s) => {
+    if (!status.isConnected) return;
+    connected = !!s.connected;
+    status.textContent = connected ? r.on : r.off;
+    btn.textContent = connected ? r.disconnect : r.connect;
+    btn.disabled = false;
+  });
+}
+// Signed in or out (from any window): drop the cached board and repaint what shows it.
+ipcRenderer.on('rose-auth', () => {
+  mkSnap = null; mkSnapAt = 0;
+  document.querySelectorAll('#set-rose').forEach(renderRose);
+  if (current === 'marche') renderMarche();
+  // An open item page still showing the inline "connect" link: rebuild it so the price fills in.
+  else if (detailReopen && document.querySelector('.view-detail:not([hidden]) [data-rose-connect]')) detailReopen();
+});
+
 // Snapshot cache: the whole market in one fetch, reused for 5 min (like the feeds).
-// Returns the rows array, '401' when the token is rejected, or null on failure.
+// Returns the rows array, '401' when roseutils isn't connected, or null on failure.
 let mkSnap = null, mkSnapAt = 0;
 async function mkLoad() {
   if (mkSnap && Date.now() - mkSnapAt < 300000) return mkSnap;
@@ -1467,10 +1523,10 @@ async function renderMarche() {
     body.querySelector('.mk-q').hidden = true;
     body.querySelector('.mk-featured').hidden = true;
     body.querySelector('.mk-side').hidden = true;
-    browse.innerHTML = `<div class="mk-error" role="alert"><p class="section-note">${unauthorized ? esc(T().connectRose) : esc(m.offline)}</p>` +
-      `<button class="lang-btn mk-retry" type="button">${esc(unauthorized ? (T().tips || STR.en.tips).settings : m.retry)}</button></div>`;
+    browse.innerHTML = `<div class="mk-error" role="alert"><p class="section-note">${unauthorized ? esc(roseStr().prompt) : esc(m.offline)}</p>` +
+      `<button class="lang-btn mk-retry" type="button">${esc(unauthorized ? roseStr().connect : m.retry)}</button></div>`;
     browse.querySelector('.mk-retry').addEventListener('click', () => {
-      if (unauthorized) openSection('parametres');
+      if (unauthorized) roseConnect();   // 'rose-auth' re-renders this view once signed in
       else { mkSnap = null; mkSnapAt = 0; renderMarche(); }
     });
     return;
@@ -1570,7 +1626,7 @@ function mkFeature(row) {
     if (box.dataset.key !== key) return;   // a newer feature click won
     const h = r.ok && r.data && r.data.history;
     if (!(h && h.length >= 2)) {
-      box.querySelector('.mk-feat-chart').innerHTML = `<p class="section-note">${r.status === 401 ? T().connectRose : T().marketNA}</p>`;
+      box.querySelector('.mk-feat-chart').innerHTML = `<p class="section-note">${r.status === 401 ? roseLink() : T().marketNA}</p>`;
       return;
     }
     mkFeatHist = h;
@@ -2307,6 +2363,7 @@ function renderSettingsInto(container, { launcher = false } = {}) {
     layout: 'Fenêtre et lisibilité', layoutNote: 'Ajustez l’espace occupé à côté du client ROSE.',
     game: 'ROSE Online', gameNote: 'Options et dossiers liés à cette installation du jeu.',
     alerts: 'Alertes', alertsNote: 'Contrôlez les sons utilisés pour les événements importants.',
+    market: 'Marché (roseutils)', marketNote: 'Connectez votre compte roseutils pour les prix du marché.',
     data: 'Progression et sauvegarde', dataNote: 'Gardez une copie portable de vos comptes et de leur progression.',
     panelHelp: 'Largeur du panneau lorsqu’il est attaché au jeu.', scaleHelp: 'Agrandit toute l’interface, texte et commandes compris.',
     useTheme: 'Selon thème', soundHelp: 'Jouer un son pour les alertes et les timers.', soundFolderHelp: 'Ajoutez vos propres fichiers audio dans ce dossier.',
@@ -2319,6 +2376,7 @@ function renderSettingsInto(container, { launcher = false } = {}) {
     layout: 'Window & readability', layoutNote: 'Control how much space RoseLite uses beside the game.',
     game: 'ROSE Online', gameNote: 'Options and folders tied to this game installation.',
     alerts: 'Alerts', alertsNote: 'Control sounds used for important events.',
+    market: 'Market (roseutils)', marketNote: 'Connect your roseutils account for market prices.',
     data: 'Progress & backup', dataNote: 'Keep a portable copy of your accounts and progress.',
     panelHelp: 'Width of the panel while it is docked beside the game.', scaleHelp: 'Scales the whole interface, including text and controls.',
     useTheme: 'Use theme', soundHelp: 'Play a sound for alerts and timers.', soundFolderHelp: 'Add your own audio files to this folder.',
@@ -2388,6 +2446,10 @@ function renderSettingsInto(container, { launcher = false } = {}) {
           </div></div>
         </details>
         <details class="settings-group">
+          ${groupHead(s.market, s.marketNote)}
+          <div class="settings-group-body"><div id="set-rose"></div></div>
+        </details>
+        <details class="settings-group">
           ${groupHead(s.data, s.dataNote)}
           <div class="settings-group-body"><div id="set-backup"></div></div>
         </details>
@@ -2397,6 +2459,7 @@ function renderSettingsInto(container, { launcher = false } = {}) {
   renderTitleMap(container.querySelector('#set-titlemap'));
   renderPaths(container.querySelector('#set-paths'));
   renderBackup(container.querySelector('#set-backup'));
+  renderRose(container.querySelector('#set-rose'));
   container.querySelectorAll('.lang-btn[data-l]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.l)));
   container.querySelector('#set-hide-emails').addEventListener('change', (e) => {
     localStorage.setItem('roselite-hide-emails', e.target.checked ? '1' : '0');
