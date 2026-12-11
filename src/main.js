@@ -8,6 +8,7 @@ const { applyAccountSet } = require('./accountstore');
 const { createProgressStore } = require('./progressstore');
 const { startAppUpdater } = require('./appupdater');
 const { normalizeSnapshotResponse, normalizeHistoryResponse } = require('./marketdata');
+const { createMarketCache } = require('./marketcache');
 const config = require('../config.json');
 
 // Packaged builds get name+icon from electron-builder (productName / build/icon.*).
@@ -274,9 +275,9 @@ function createOverlay() {
   // the roseutils owner for RoseLite, scoped to the four /api/market routes used
   // below, and committed with their OK. No Discord login needed. The token is
   // tied to the maintainer's roseutils account, so every install's traffic
-  // counts as his: keep the cache below. API limit: 600 requests/min.
-  // roseutilsBase is overridable so the API owner can drop a shared cache/proxy
-  // in front later (see the cross-user note below) without a client change.
+  // counts as his, and a lot of players run RoseLite: every lookup goes through
+  // the on-disk cache below (src/marketcache.js). roseutilsBase is overridable
+  // so a shared cache/proxy can go in front later without a client change.
   const ROSE_BASE = config.roseutilsBase || 'https://roseutils.com';
   const rawGet = (path) => new Promise((resolve) => {
     const maxBytes = 8 * 1024 * 1024;
@@ -315,73 +316,73 @@ function createOverlay() {
       res.on('error', () => finish({ ok: false, status: res.statusCode || 0, data: null }));
       res.on('end', () => {
         let data = null; try { data = JSON.parse(body); } catch { /* non-JSON error page */ }
-        finish({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, data });
+        const ok = res.statusCode >= 200 && res.statusCode < 300;
+        const out = { ok, status: res.statusCode, data };
+        if (!ok) {
+          const msg = data && (data.error || data.message);
+          if (typeof msg === 'string') out.message = msg.slice(0, 200);
+          // Retry-After: seconds or an HTTP date.
+          const ra = [].concat(res.headers['retry-after'] || [])[0];
+          const ms = ra == null ? NaN : /^\d+$/.test(String(ra).trim()) ? Number(ra) * 1000 : Date.parse(ra) - Date.now();
+          if (Number.isFinite(ms) && ms > 0) out.retryAfterMs = ms;
+        }
+        finish(out);
       });
     });
     req.on('error', () => finish({ ok: false, status: 0, data: null }));
     req.end();
   });
-  // Be a good citizen to the API owner: cache every GET + coalesce concurrent
-  // duplicates. main is the single choke point — the overlay's item pages, the
-  // Market section and every plugin route through the IPC handlers below, so one
-  // cache here throttles a user's whole session. Market data is ~daily-granular,
-  // so multi-minute TTLs are safe; failures get a short negative TTL so a blip
-  // recovers without hammering. ponytail: a Map, no LRU — the key space is small
-  // (one snapshot route + one history/quantity route per viewed item).
-  //   NOTE: this de-spams ONE user. 1000 users = 1000 separate app processes, so
-  //   the only way to spare the API owner at scale is a shared cache/proxy in
-  //   front of roseutils (set config.roseutilsBase to it) — a server change, not
-  //   something a client can do alone.
-  const cache = new Map();          // path -> { at, ttl, value }
-  const inflight = new Map();       // path -> in-flight Promise (dedup)
-  const DEFAULT_TTL = 10 * 60 * 1000;
-  const NEG_TTL = 30 * 1000;        // don't re-hit a failing endpoint for 30s
-  const roseGet = (path, ttl = DEFAULT_TTL) => {
-    const hit = cache.get(path);
-    if (hit && Date.now() - hit.at < hit.ttl) return Promise.resolve(hit.value);
-    if (inflight.has(path)) return inflight.get(path);   // coalesce a stampede into one request
-    const p = rawGet(path).then((r) => {
-      inflight.delete(path);
-      cache.set(path, { at: Date.now(), ttl: r.ok ? ttl : NEG_TTL, value: r });
-      // A refused token or a dead route should be visible in the terminal, not
-      // just as "market unavailable" in the panel.
-      if (!r.ok) console.log('[roseutils]', path, '->', r.status || 'network error', (r.data && (r.data.error || r.data.message)) || '');
-      return r;
-    });
-    inflight.set(path, p);
-    return p;
-  };
+  // Every market lookup goes through one on-disk cache (src/marketcache.js has
+  // the rules): fresh copies are served without a request and survive restarts,
+  // recent stale ones are served at once and refreshed behind, a 429 stops all
+  // lookups until roseutils says to come back, and each install has a daily
+  // budget. Lifetimes: market data is daily series + a slow-moving snapshot.
+  const marketCache = createMarketCache({
+    file: path.join(app.getPath('userData'), 'market-cache.json'),
+    dailyBudget: 400,
+    log: (...a) => console.log('[roseutils]', ...a),
+  });
+  app.on('before-quit', () => marketCache.flush());
+  const SNAPSHOT_TTL = 4 * 60 * 60 * 1000;   // the board: 4 h
+  const ITEM_TTL = 6 * 60 * 60 * 1000;       // one item's price / quantity history: 6 h
+
   // {type}/{id} routes validate their two numeric args; return status 0 on bad input.
-  const itemRoute = (suffix, ttl, metric = 'min_price') => async (_e, type, num) => {
+  // A failed request is passed through as-is (status, message, Retry-After) so
+  // the cache can tell "no market for this item" from "try later".
+  const itemRoute = (suffix, metric = 'min_price') => (_e, type, num) => {
     const t = Number(type), n = Number(num);
     if (!Number.isInteger(t) || t < 0 || !Number.isInteger(n) || n < 0)
       return { ok: false, status: 0, data: null };
-    return normalizeHistoryResponse(await roseGet(`/api/market/prices/${t}/${n}/${suffix}`, ttl), metric);
+    return marketCache.get(`${suffix.split('?')[0]}:${t}:${n}`, {
+      ttl: ITEM_TTL,
+      fetch: async () => {
+        const raw = await rawGet(`/api/market/prices/${t}/${n}/${suffix}`);
+        return raw.ok ? normalizeHistoryResponse(raw, metric) : raw;
+      },
+    });
   };
-
   // Kept as 'market' so existing callers (overlay, loot-tracker) need no change.
-  // History/quantity are daily series → 30-min cache; the snapshot 10 min; the
-  // date list changes at most daily → 1 h.
-  ipcMain.handle('market', itemRoute('history?is_selling=1', 30 * 60 * 1000));
-  ipcMain.handle('market-quantity', itemRoute('quantity-history', 30 * 60 * 1000, 'quantity'));
+  ipcMain.handle('market', itemRoute('history?is_selling=1'));
+  ipcMain.handle('market-quantity', itemRoute('quantity-history', 'quantity'));
+
   // The whole market snapshot prices the board, trending and watchlist. The API
   // pages it at 100 rows whatever per_page asks for (~4.1k items -> ~42 pages,
-  // checked 2026-12): page 1 reports last_page, the rest come 4 at a time. Each
-  // page caches on its own path, so a retry only refetches the pages that
-  // failed. Any missing page fails the whole board rather than showing a partial
-  // one as if it were complete. Normalized before the privileged renderer sees it.
-  const SNAP_TTL = 10 * 60 * 1000, SNAP_MAX_PAGES = 100, SNAP_PARALLEL = 4;
-  const snapPage = (n) => roseGet(`/api/market/prices?per_page=100&page=${n}`, SNAP_TTL);
-  const marketSnapshot = async () => {
+  // checked 2026-12): page 1 reports last_page, the rest come 4 at a time. Any
+  // missing page fails the whole refresh (the previous board keeps showing)
+  // rather than presenting a partial board as complete. Costs ~45 lookups, which
+  // is why it refreshes every 4 h at most. Normalized before the cache stores it.
+  const SNAP_MAX_PAGES = 100, SNAP_PARALLEL = 4, SNAP_COST = 45;
+  const snapPage = (n) => rawGet(`/api/market/prices?per_page=100&page=${n}`);
+  const fetchSnapshot = async () => {
     const first = await snapPage(1);
-    if (!first.ok || !Array.isArray(first.data && first.data.data)) return first;
+    if (!first.ok || !Array.isArray(first.data && first.data.data)) return first.ok ? { ok: false, status: 0, data: null } : first;
     const last = Math.min(Number(first.data.last_page) || 1, SNAP_MAX_PAGES);
     const rows = first.data.data.slice();
     for (let n = 2; n <= last; n += SNAP_PARALLEL) {
       const batch = [];
       for (let k = n; k < n + SNAP_PARALLEL && k <= last; k++) batch.push(snapPage(k));
       for (const r of await Promise.all(batch)) {
-        if (!r.ok || !Array.isArray(r.data && r.data.data)) return { ok: false, status: r.status || 0, data: null };
+        if (!r.ok || !Array.isArray(r.data && r.data.data)) return r.ok ? { ok: false, status: 0, data: null } : r;
         rows.push(...r.data.data);
       }
     }
@@ -394,10 +395,10 @@ function createOverlay() {
       seen.add(key);
       return true;
     });
-    return { ok: true, status: first.status, data: { data: unique } };
+    const out = normalizeSnapshotResponse({ ok: true, status: first.status, data: { data: unique } });
+    return out.ok ? out : { ok: false, status: 0, data: null };   // an empty board is never cached as an answer
   };
-  ipcMain.handle('market-prices', async () => normalizeSnapshotResponse(await marketSnapshot()));
-  ipcMain.handle('market-dates', () => roseGet('/api/market/available-dates', 60 * 60 * 1000));
+  ipcMain.handle('market-prices', () => marketCache.get('snapshot', { ttl: SNAPSHOT_TTL, cost: SNAP_COST, fetch: fetchSnapshot }));
 
   // Home news feed: YouTube uploads via public RSS (config.youtubeChannels).
   // Cached in feeds.js; degrades to [] offline so the feed stays local-only.

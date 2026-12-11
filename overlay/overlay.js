@@ -1333,7 +1333,7 @@ function renderItems() {
 }
 // ── Market ──────────────────────────────────────────────────────────────────
 // Price-first section over the roseutils market snapshot (/api/market/prices —
-// one request → all ~3.2k listed items, each with min/max/avg price, quantity,
+// ~42 pages, assembled and cached by main → all ~4k listed items, each with min/max/avg price, quantity,
 // last_updated and a min_change_pct/trend). Everything on screen (the priced
 // board, trending movers, the watchlist prices) comes from that single snapshot;
 // only the featured chart pulls an item's 90-day history on demand. Two-pane in
@@ -1344,23 +1344,28 @@ const MKSTR = {
         trending: 'Trending', browse: 'Market', find: 'Search an item…', pickChart: 'Select an item to chart its price.',
         sortChange: 'Movers', sortPrice: 'Price', sortUpdated: 'Recent', sortQty: 'Qty', sortName: 'Name',
         updated: 'updated', d7: '7d', d30: '30d', d90: '90d', tLine: 'Price', tQty: 'Quantity', retry: 'Try again',
-        qty: 'qty', sellers: 'sellers', offline: 'Market data is unavailable. Check your connection, then try again.' },
+        qty: 'qty', sellers: 'sellers', offline: 'Market data is unavailable. Check your connection, then try again.',
+        paused: 'Market prices are paused until tomorrow: roseutils asked RoseLite to slow down.' },
   fr: { watch: 'Liste de suivi', watchEmpty: 'Épinglez des objets (☆ sur leur page) pour suivre leur prix.',
         trending: 'Tendances', browse: 'Marché', find: 'Chercher un objet…', pickChart: 'Sélectionnez un objet pour afficher son prix.',
         sortChange: 'Variation', sortPrice: 'Prix', sortUpdated: 'Récents', sortQty: 'Qté', sortName: 'Nom',
         updated: 'màj', d7: '7j', d30: '30j', d90: '90j', tLine: 'Prix', tQty: 'Quantité', retry: 'Réessayer',
-        qty: 'qté', sellers: 'vendeurs', offline: 'Les données du marché sont indisponibles. Vérifiez votre connexion, puis réessayez.' },
+        qty: 'qté', sellers: 'vendeurs', offline: 'Les données du marché sont indisponibles. Vérifiez votre connexion, puis réessayez.',
+        paused: 'Les prix du marché sont en pause jusqu’à demain : roseutils a demandé à RoseLite de ralentir.' },
 };
 const MK = () => MKSTR[lang] || MKSTR.en;
 
-// Snapshot cache: the whole market in one fetch, reused for 5 min (like the feeds).
-// Returns the rows array, or null on failure.
+// Snapshot: main keeps the board in its on-disk market cache (refreshed every
+// 4 h at most, older copies served when roseutils can't be reached); this only
+// avoids re-folding it on every open. Returns the rows array, '429' when
+// roseutils paused lookups and no board was ever cached, or null on failure.
 let mkSnap = null, mkSnapAt = 0;
 async function mkLoad() {
   if (mkSnap && Date.now() - mkSnapAt < 300000) return mkSnap;
   let r;
   try { r = await ipcRenderer.invoke('market-prices'); }
   catch { return null; }
+  if (r.status === 429) return '429';
   if (!r.ok || !r.data || !Array.isArray(r.data.data)) return null;
   // Folded once per refresh (every 5 min at most) rather than per keystroke —
   // ~3.2k rows refolded on every search input event was visible lag.
@@ -1400,9 +1405,9 @@ const mkChg = (row) => { const p = mkPct(row), dir = p > 0 ? 'up' : p < 0 ? 'dow
 // long-window minimum (often a stale cheap listing, e.g. a 100k backpack whose
 // current listing is 4.2M). The snapshot can't give per-item latest for all ~3.2k
 // items, and the prices endpoint ignores date params, so each price cell renders
-// '…' and lazily upgrades when it scrolls into view. Cached per session + coalesced
-// by roseGet, so sorts/searches/re-opens reuse it. ponytail: ~visible-rows history
-// requests per market open — a shared cache/proxy (config.roseutilsBase) if it bites.
+// '…' and lazily upgrades when it scrolls into view. Cached here per session and
+// in main's on-disk market cache for 6 h, so sorts, searches, re-opens and
+// restarts reuse it: only rows never seen before cost a lookup.
 const mkActual = new Map();   // "item_type:item_id" -> latest min price (number)
 const mkPriceCell = (row) => {
   const key = `${row.item_type}:${row.item_id}`, v = mkActual.get(key);
@@ -1454,11 +1459,11 @@ async function renderMarche() {
   const snap = await mkLoad();
   if (!views.marche.querySelector('.mk-browse')) return;   // navigated away mid-fetch
   const browse = body.querySelector('.mk-browse');
-  if (!snap) {
+  if (!snap || snap === '429') {
     body.querySelector('.mk-q').hidden = true;
     body.querySelector('.mk-featured').hidden = true;
     body.querySelector('.mk-side').hidden = true;
-    browse.innerHTML = `<div class="mk-error" role="alert"><p class="section-note">${esc(m.offline)}</p>` +
+    browse.innerHTML = `<div class="mk-error" role="alert"><p class="section-note">${esc(snap === '429' ? m.paused : m.offline)}</p>` +
       `<button class="lang-btn mk-retry" type="button">${esc(m.retry)}</button></div>`;
     browse.querySelector('.mk-retry').addEventListener('click', () => { mkSnap = null; mkSnapAt = 0; renderMarche(); });
     return;

@@ -114,6 +114,9 @@ jobs:
       - name: Verify market response normalization
         run: node src/marketdata.js
 
+      - name: Verify market cache rules
+        run: node src/marketcache.js
+
       - name: Build Windows installer
         shell: pwsh
         env:
