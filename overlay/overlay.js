@@ -50,7 +50,6 @@ const STR = {
     ofMatches: 'of', refineSearch: 'refine search', noStats: 'No extra stats.', craftable: 'Craftable',
     npcPrice: 'NPC Price', marketPrice: 'Market Price', history: 'Price history', marketNA: 'Not on market', marketErr: 'Unavailable',
     copyLink: 'Copy item link', copyLoc: 'Copy shop location', copied: 'Copied!', pin: 'Pin item', pinned: 'Pinned',
-    connectRose: 'Connect roseutils',
     fType: 'Type', fPlanet: 'Planet', fJob: 'Class', fLevel: 'Level', fCraftable: 'Craftable only', fTags: 'Tags', fStat: 'Stat bonus', filters: 'Filters', hideCompleted: 'Hide completed',
     language: 'Language', titleMap: 'Title screen', titleMapNA: 'rose.toml not found — set the ROSE AppData folder below.', skipCutscene: 'Skip planet cutscenes',
     accent: 'Accent color', bgColor: 'Background color', font: 'Font', uiScale: 'Interface size',
@@ -89,7 +88,6 @@ const STR = {
     ofMatches: 'sur', refineSearch: 'affinez la recherche', noStats: 'Aucune statistique.', craftable: 'Fabricable',
     npcPrice: 'Prix PNJ', marketPrice: 'Prix du marché', history: 'Historique des prix', marketNA: 'Pas sur le marché', marketErr: 'Indisponible',
     copyLink: 'Copier le lien', copyLoc: 'Copier l\'emplacement', copied: 'Copié !', pin: 'Épingler', pinned: 'Épinglés',
-    connectRose: 'Se connecter à roseutils',
     fType: 'Type', fPlanet: 'Planète', fJob: 'Classe', fLevel: 'Niveau', fCraftable: 'Fabricables', fTags: 'Tags', fStat: 'Bonus de stat', filters: 'Filtres', hideCompleted: 'Masquer les terminées',
     language: 'Langue', titleMap: 'Écran-titre', titleMapNA: 'rose.toml introuvable — définissez le dossier ROSE AppData ci-dessous.', skipCutscene: 'Passer les cinématiques de planète',
     accent: 'Couleur d\'accent', bgColor: 'Couleur de fond', font: 'Police', uiScale: 'Taille de l\'interface',
@@ -129,7 +127,6 @@ const STR = {
     ofMatches: 'de', refineSearch: 'refine a busca', noStats: 'Sem atributos extras.', craftable: 'Fabricável',
     npcPrice: 'Preço NPC', marketPrice: 'Preço de mercado', history: 'Histórico de preços', marketNA: 'Fora do mercado', marketErr: 'Indisponível',
     copyLink: 'Copiar link do item', copyLoc: 'Copiar local da loja', copied: 'Copiado!', pin: 'Fixar item', pinned: 'Fixados',
-    connectRose: 'Conectar roseutils',
     fType: 'Tipo', fPlanet: 'Planeta', fJob: 'Classe', fLevel: 'Nível', fCraftable: 'Só fabricáveis', fTags: 'Tags', hideCompleted: 'Ocultar concluídas',
     language: 'Idioma',
     panelWidth: 'Largura do painel', refresh: 'Atualização',
@@ -153,7 +150,6 @@ const STR = {
     ofMatches: 'sa', refineSearch: 'pinuhin ang paghahanap', noStats: 'Walang karagdagang stats.', craftable: 'Puwedeng gawin',
     npcPrice: 'Presyo ng NPC', marketPrice: 'Presyo sa market', history: 'Kasaysayan ng presyo', marketNA: 'Wala sa market', marketErr: 'Hindi available',
     copyLink: 'Kopyahin ang link ng item', copyLoc: 'Kopyahin ang lokasyon ng tindahan', copied: 'Nakopya!', pin: 'I-pin ang item', pinned: 'Naka-pin',
-    connectRose: 'Kumonekta sa roseutils',
     fType: 'Uri', fPlanet: 'Planeta', fJob: 'Klase', fLevel: 'Level', fCraftable: 'Puwedeng gawin lang', fTags: 'Mga tag', hideCompleted: 'Itago ang tapos na',
     language: 'Wika',
     panelWidth: 'Lapad ng panel', refresh: 'Pag-refresh',
@@ -177,7 +173,6 @@ const STR = {
     ofMatches: 'จาก', refineSearch: 'ปรับการค้นหา', noStats: 'ไม่มีค่าสถานะเพิ่มเติม', craftable: 'คราฟต์ได้',
     npcPrice: 'ราคา NPC', marketPrice: 'ราคาตลาด', history: 'ประวัติราคา', marketNA: 'ไม่มีในตลาด', marketErr: 'ไม่พร้อมใช้งาน',
     copyLink: 'คัดลอกลิงก์ไอเทม', copyLoc: 'คัดลอกตำแหน่งร้าน', copied: 'คัดลอกแล้ว!', pin: 'ปักหมุดไอเทม', pinned: 'ปักหมุดแล้ว',
-    connectRose: 'เชื่อมต่อ roseutils',
     fType: 'ประเภท', fPlanet: 'ดาว', fJob: 'คลาส', fLevel: 'เลเวล', fCraftable: 'เฉพาะที่คราฟต์ได้', fTags: 'แท็ก', hideCompleted: 'ซ่อนที่เสร็จแล้ว',
     language: 'ภาษา',
     panelWidth: 'ความกว้างแผง', refresh: 'รีเฟรช',
@@ -201,7 +196,6 @@ const STR = {
     ofMatches: '/', refineSearch: '検索を絞り込む', noStats: '追加ステータスなし', craftable: '製作可能',
     npcPrice: 'NPC価格', marketPrice: '市場価格', history: '価格履歴', marketNA: '市場になし', marketErr: '利用不可',
     copyLink: 'アイテムリンクをコピー', copyLoc: '店舗の場所をコピー', copied: 'コピーしました！', pin: 'アイテムをピン', pinned: 'ピン留め',
-    connectRose: 'roseutilsに接続',
     fType: 'タイプ', fPlanet: '惑星', fJob: 'クラス', fLevel: 'レベル', fCraftable: '製作可能のみ', fTags: 'タグ', hideCompleted: '完了を隠す',
     language: '言語',
     panelWidth: 'パネル幅', refresh: '更新間隔',
@@ -1013,7 +1007,6 @@ async function loadMarket(el, it) {
   try { r = await ipcRenderer.invoke('market', it.item_type_id, it.game_item_id); }
   catch { r = { ok: false, status: 0, data: null }; }
   if (!el.isConnected) return;                          // navigated away mid-fetch
-  if (r.status === 401) { if (mk) mk.innerHTML = roseLink(); return; }
   const h = r.ok && r.data && r.data.history;
   if (!h || !h.length) { if (mk) mk.textContent = r.ok ? T().marketNA : T().marketErr; return; }
   const latest = h[h.length - 1];
@@ -1360,71 +1353,14 @@ const MKSTR = {
 };
 const MK = () => MKSTR[lang] || MKSTR.en;
 
-// --- roseutils connection ---------------------------------------------------
-// Market data comes from roseutils, which signs people in through Discord. Main
-// owns the session ('rose-login' opens roseutils' own login in a sandboxed
-// window); the renderer only asks for it and reacts to 'rose-auth'.
-const roseStr = () => lang === 'fr' ? {
-  connect: 'Se connecter avec Discord', disconnect: 'Se déconnecter', checking: 'Vérification…',
-  on: 'Connecté à roseutils. Les prix du marché sont actifs.',
-  off: 'Non connecté. Les prix du marché viennent de roseutils, qui utilise une connexion Discord.',
-  prompt: 'Connectez roseutils pour voir les prix du marché. La connexion passe par Discord, sur le site de roseutils.',
-  note: 'RoseLite ne voit jamais votre mot de passe Discord. La session reste sur ce PC.',
-} : {
-  connect: 'Connect with Discord', disconnect: 'Disconnect', checking: 'Checking…',
-  on: 'Connected to roseutils. Market prices are live.',
-  off: 'Not connected. Market prices come from roseutils, which signs you in with Discord.',
-  prompt: 'Connect roseutils to see market prices. Sign-in goes through Discord, on the roseutils site.',
-  note: 'RoseLite never sees your Discord password. The session stays on this PC.',
-};
-const roseConnect = () => ipcRenderer.invoke('rose-login').catch(() => {});
-// Inline "connect" affordance for a price cell / chart slot (delegated click below).
-const roseLink = () => `<button class="rose-link" type="button" data-rose-connect>${esc(T().connectRose || STR.en.connectRose)}</button>`;
-document.addEventListener('click', (e) => {
-  if (e.target.closest && e.target.closest('[data-rose-connect]')) roseConnect();
-});
-function renderRose(container) {
-  if (!container) return;
-  const r = roseStr();
-  container.innerHTML = `<div class="backup-box">
-    <p class="section-note" data-rose-status role="status" aria-live="polite">${esc(r.checking)}</p>
-    <div class="backup-actions"><button class="lang-btn" data-rose-btn disabled>${esc(r.connect)}</button></div>
-    <p class="settings-control-note">${esc(r.note)}</p></div>`;
-  const status = container.querySelector('[data-rose-status]');
-  const btn = container.querySelector('[data-rose-btn]');
-  let connected = false;
-  btn.addEventListener('click', async () => {
-    if (!connected) { roseConnect(); return; }
-    btn.disabled = true;
-    try { await ipcRenderer.invoke('rose-logout'); } catch { /* 'rose-auth' repaints either way */ }
-    if (container.isConnected) renderRose(container);
-  });
-  ipcRenderer.invoke('rose-status').then((s) => s, () => ({ connected: false })).then((s) => {
-    if (!status.isConnected) return;
-    connected = !!s.connected;
-    status.textContent = connected ? r.on : r.off;
-    btn.textContent = connected ? r.disconnect : r.connect;
-    btn.disabled = false;
-  });
-}
-// Signed in or out (from any window): drop the cached board and repaint what shows it.
-ipcRenderer.on('rose-auth', () => {
-  mkSnap = null; mkSnapAt = 0;
-  document.querySelectorAll('#set-rose').forEach(renderRose);
-  if (current === 'marche') renderMarche();
-  // An open item page still showing the inline "connect" link: rebuild it so the price fills in.
-  else if (detailReopen && document.querySelector('.view-detail:not([hidden]) [data-rose-connect]')) detailReopen();
-});
-
 // Snapshot cache: the whole market in one fetch, reused for 5 min (like the feeds).
-// Returns the rows array, '401' when roseutils isn't connected, or null on failure.
+// Returns the rows array, or null on failure.
 let mkSnap = null, mkSnapAt = 0;
 async function mkLoad() {
   if (mkSnap && Date.now() - mkSnapAt < 300000) return mkSnap;
   let r;
   try { r = await ipcRenderer.invoke('market-prices'); }
   catch { return null; }
-  if (r.status === 401) return '401';
   if (!r.ok || !r.data || !Array.isArray(r.data.data)) return null;
   // Folded once per refresh (every 5 min at most) rather than per keystroke —
   // ~3.2k rows refolded on every search input event was visible lag.
@@ -1518,17 +1454,13 @@ async function renderMarche() {
   const snap = await mkLoad();
   if (!views.marche.querySelector('.mk-browse')) return;   // navigated away mid-fetch
   const browse = body.querySelector('.mk-browse');
-  if (snap === '401' || !snap) {
-    const unauthorized = snap === '401';
+  if (!snap) {
     body.querySelector('.mk-q').hidden = true;
     body.querySelector('.mk-featured').hidden = true;
     body.querySelector('.mk-side').hidden = true;
-    browse.innerHTML = `<div class="mk-error" role="alert"><p class="section-note">${unauthorized ? esc(roseStr().prompt) : esc(m.offline)}</p>` +
-      `<button class="lang-btn mk-retry" type="button">${esc(unauthorized ? roseStr().connect : m.retry)}</button></div>`;
-    browse.querySelector('.mk-retry').addEventListener('click', () => {
-      if (unauthorized) roseConnect();   // 'rose-auth' re-renders this view once signed in
-      else { mkSnap = null; mkSnapAt = 0; renderMarche(); }
-    });
+    browse.innerHTML = `<div class="mk-error" role="alert"><p class="section-note">${esc(m.offline)}</p>` +
+      `<button class="lang-btn mk-retry" type="button">${esc(m.retry)}</button></div>`;
+    browse.querySelector('.mk-retry').addEventListener('click', () => { mkSnap = null; mkSnapAt = 0; renderMarche(); });
     return;
   }
   // Keyed by item_type:item_id — the same pairing as our catalog item_type_id:
@@ -1626,7 +1558,7 @@ function mkFeature(row) {
     if (box.dataset.key !== key) return;   // a newer feature click won
     const h = r.ok && r.data && r.data.history;
     if (!(h && h.length >= 2)) {
-      box.querySelector('.mk-feat-chart').innerHTML = `<p class="section-note">${r.status === 401 ? roseLink() : T().marketNA}</p>`;
+      box.querySelector('.mk-feat-chart').innerHTML = `<p class="section-note">${T().marketNA}</p>`;
       return;
     }
     mkFeatHist = h;
@@ -2363,7 +2295,6 @@ function renderSettingsInto(container, { launcher = false } = {}) {
     layout: 'Fenêtre et lisibilité', layoutNote: 'Ajustez l’espace occupé à côté du client ROSE.',
     game: 'ROSE Online', gameNote: 'Options et dossiers liés à cette installation du jeu.',
     alerts: 'Alertes', alertsNote: 'Contrôlez les sons utilisés pour les événements importants.',
-    market: 'Marché (roseutils)', marketNote: 'Connectez votre compte roseutils pour les prix du marché.',
     data: 'Progression et sauvegarde', dataNote: 'Gardez une copie portable de vos comptes et de leur progression.',
     panelHelp: 'Largeur du panneau lorsqu’il est attaché au jeu.', scaleHelp: 'Agrandit toute l’interface, texte et commandes compris.',
     useTheme: 'Selon thème', soundHelp: 'Jouer un son pour les alertes et les timers.', soundFolderHelp: 'Ajoutez vos propres fichiers audio dans ce dossier.',
@@ -2376,7 +2307,6 @@ function renderSettingsInto(container, { launcher = false } = {}) {
     layout: 'Window & readability', layoutNote: 'Control how much space RoseLite uses beside the game.',
     game: 'ROSE Online', gameNote: 'Options and folders tied to this game installation.',
     alerts: 'Alerts', alertsNote: 'Control sounds used for important events.',
-    market: 'Market (roseutils)', marketNote: 'Connect your roseutils account for market prices.',
     data: 'Progress & backup', dataNote: 'Keep a portable copy of your accounts and progress.',
     panelHelp: 'Width of the panel while it is docked beside the game.', scaleHelp: 'Scales the whole interface, including text and controls.',
     useTheme: 'Use theme', soundHelp: 'Play a sound for alerts and timers.', soundFolderHelp: 'Add your own audio files to this folder.',
@@ -2446,10 +2376,6 @@ function renderSettingsInto(container, { launcher = false } = {}) {
           </div></div>
         </details>
         <details class="settings-group">
-          ${groupHead(s.market, s.marketNote)}
-          <div class="settings-group-body"><div id="set-rose"></div></div>
-        </details>
-        <details class="settings-group">
           ${groupHead(s.data, s.dataNote)}
           <div class="settings-group-body"><div id="set-backup"></div></div>
         </details>
@@ -2459,7 +2385,6 @@ function renderSettingsInto(container, { launcher = false } = {}) {
   renderTitleMap(container.querySelector('#set-titlemap'));
   renderPaths(container.querySelector('#set-paths'));
   renderBackup(container.querySelector('#set-backup'));
-  renderRose(container.querySelector('#set-rose'));
   container.querySelectorAll('.lang-btn[data-l]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.l)));
   container.querySelector('#set-hide-emails').addEventListener('change', (e) => {
     localStorage.setItem('roselite-hide-emails', e.target.checked ? '1' : '0');

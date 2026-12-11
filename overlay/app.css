@@ -970,9 +970,6 @@
   .backup-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 5px; }
   .backup-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
   .backup-actions .lang-btn { min-width: 0; }
-  /* Inline "connect roseutils" affordance inside a price cell / chart slot. */
-  .rose-link { all: unset; cursor: pointer; color: var(--ember); text-decoration: underline; text-underline-offset: 2px; }
-  .rose-link:focus-visible { outline: 2px solid var(--ember); outline-offset: 2px; border-radius: 2px; }
   .settings-version { margin: 0; padding-top: 2px; color: var(--faded); font-family: var(--font-mono); font-size: var(--text-micro); text-align: center; }
   body.fullscreen #view-parametres .settings-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; align-items: start; }
   @media (max-width: 620px) { body.fullscreen #view-parametres .settings-groups { display: flex; } }

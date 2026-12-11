@@ -1,4 +1,4 @@
-const { app, BrowserWindow, screen, ipcMain, net, session, dialog, safeStorage, shell, clipboard, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, screen, ipcMain, net, dialog, safeStorage, shell, clipboard, Tray, Menu, nativeImage } = require('electron');
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -270,22 +270,14 @@ function createOverlay() {
   });
 
   // RoseUtil market API. Fetched here in main (not the file:// renderer) so it
-  // dodges CORS. Auth is the player's own roseutils session: roseutils signs
-  // people in through Discord, so 'rose-login' opens that flow in a sandboxed
-  // window on a dedicated persistent partition and every API call below rides
-  // the cookies it leaves there. There is no shared key any more (the static
-  // Bearer token was revoked) and RoseLite never sees a Discord password —
-  // only roseutils' own cookies, stored on this PC in the partition.
+  // dodges CORS. Auth is a static Bearer token (config.roseutilsToken), issued by
+  // the roseutils owner for RoseLite, scoped to the four /api/market routes used
+  // below, and committed with their OK. No Discord login needed. The token is
+  // tied to the maintainer's roseutils account, so every install's traffic
+  // counts as his: keep the cache below. API limit: 600 requests/min.
   // roseutilsBase is overridable so the API owner can drop a shared cache/proxy
   // in front later (see the cross-user note below) without a client change.
   const ROSE_BASE = config.roseutilsBase || 'https://roseutils.com';
-  const ROSE_ORIGIN = new URL(ROSE_BASE).origin;
-  const roseSes = session.fromPartition('persist:roseutils');
-  // roseutils sits behind Cloudflare, whose clearance cookie is bound to the UA
-  // that earned it: the login window and the API calls must present the same
-  // one, and a plain Chrome string passes where "Electron/x" invites a challenge.
-  const ROSE_UA = roseSes.getUserAgent().replace(/\s(?:Electron|RoseLite|roselite)\/\S+/gi, '');
-  roseSes.setUserAgent(ROSE_UA);
   const rawGet = (path) => new Promise((resolve) => {
     const maxBytes = 8 * 1024 * 1024;
     let req, timer, settled = false;
@@ -295,13 +287,10 @@ function createOverlay() {
       if (timer) clearTimeout(timer);
       resolve(value);
     };
-    try { req = net.request({ url: `${ROSE_BASE}${path}`, session: roseSes, useSessionCookies: true, credentials: 'include' }); }
+    try { req = net.request(`${ROSE_BASE}${path}`); }
     catch { finish({ ok: false, status: 0, data: null }); return; }
     req.setHeader('Accept', 'application/json');
-    req.setHeader('User-Agent', ROSE_UA);
-    // What the site's own XHRs send; a session-authenticated API expects them.
-    req.setHeader('X-Requested-With', 'XMLHttpRequest');
-    req.setHeader('Referer', `${ROSE_BASE}/`);
+    if (config.roseutilsToken) req.setHeader('Authorization', `Bearer ${config.roseutilsToken}`);
     // Chromium's ClientRequest has no default deadline. Without one, a half-open
     // connection leaves the Market section breathing forever and pins `inflight`.
     timer = setTimeout(() => { try { req.abort(); } catch {} finish({ ok: false, status: 0, data: null }); }, 15000);
@@ -326,16 +315,7 @@ function createOverlay() {
       res.on('error', () => finish({ ok: false, status: res.statusCode || 0, data: null }));
       res.on('end', () => {
         let data = null; try { data = JSON.parse(body); } catch { /* non-JSON error page */ }
-        const ok = res.statusCode >= 200 && res.statusCode < 300;
-        // "Not signed in" has several faces: a JSON 401, an expired-session 419,
-        // a redirect that lands on the HTML login page (2xx, not JSON), or a
-        // Cloudflare challenge. The renderer only knows 401 = show the connect
-        // prompt, and reopening the login window is the cure for all of them.
-        if (res.statusCode === 401 || res.statusCode === 419 || res.headers['cf-mitigated'] || (ok && data === null)) {
-          finish({ ok: false, status: 401, data: null });
-          return;
-        }
-        finish({ ok, status: res.statusCode, data });
+        finish({ ok: res.statusCode >= 200 && res.statusCode < 300, status: res.statusCode, data });
       });
     });
     req.on('error', () => finish({ ok: false, status: 0, data: null }));
@@ -356,74 +336,21 @@ function createOverlay() {
   const inflight = new Map();       // path -> in-flight Promise (dedup)
   const DEFAULT_TTL = 10 * 60 * 1000;
   const NEG_TTL = 30 * 1000;        // don't re-hit a failing endpoint for 30s
-  // Bumped on every sign-in / sign-out: a response that was already in flight
-  // belongs to the previous identity and must not repopulate the cache.
-  let authEpoch = 0;
   const roseGet = (path, ttl = DEFAULT_TTL) => {
     const hit = cache.get(path);
     if (hit && Date.now() - hit.at < hit.ttl) return Promise.resolve(hit.value);
     if (inflight.has(path)) return inflight.get(path);   // coalesce a stampede into one request
-    const epoch = authEpoch;
     const p = rawGet(path).then((r) => {
-      if (inflight.get(path) === p) inflight.delete(path);
-      if (epoch === authEpoch) cache.set(path, { at: Date.now(), ttl: r.ok ? ttl : NEG_TTL, value: r });
+      inflight.delete(path);
+      cache.set(path, { at: Date.now(), ttl: r.ok ? ttl : NEG_TTL, value: r });
+      // A refused token or a dead route should be visible in the terminal, not
+      // just as "market unavailable" in the panel.
+      if (!r.ok) console.log('[roseutils]', path, '->', r.status || 'network error', (r.data && (r.data.error || r.data.message)) || '');
       return r;
     });
     inflight.set(path, p);
     return p;
   };
-
-  // --- roseutils connection (Discord sign-in, handled by roseutils itself) ---
-  const ROSE_PROBE = '/api/market/available-dates';   // cheapest authenticated route
-  const roseAuthChanged = (connected) => {
-    authEpoch++; cache.clear(); inflight.clear();
-    send('rose-auth', connected);
-  };
-  // The login window may only ever show roseutils and Discord's own sign-in.
-  const roseNavAllowed = (url) => {
-    try {
-      const u = new URL(url);
-      return u.origin === ROSE_ORIGIN ||
-        (u.protocol === 'https:' && (u.hostname === 'discord.com' || u.hostname.endsWith('.discord.com')));
-    } catch { return false; }
-  };
-  let roseWin = null;
-  ipcMain.handle('rose-status', async () => ({ connected: (await roseGet(ROSE_PROBE, 60 * 60 * 1000)).ok }));
-  ipcMain.handle('rose-login', () => {
-    if (roseWin && !roseWin.isDestroyed()) { roseWin.show(); roseWin.focus(); return; }
-    roseWin = new BrowserWindow({
-      width: 520, height: 780, title: 'roseutils', icon: APP_ICON, autoHideMenuBar: true,
-      // Remote content: no node, isolated, sandboxed — the opposite of the overlay.
-      webPreferences: { session: roseSes, nodeIntegration: false, contextIsolation: true, sandbox: true }
-    });
-    // The overlay sits in the 'screen-saver' band; the login must not open under it.
-    roseWin.setAlwaysOnTop(true, 'screen-saver');
-    const win = roseWin, wc = win.webContents;
-    wc.setWindowOpenHandler(() => ({ action: 'deny' }));
-    const guard = (event, url) => { if (!roseNavAllowed(url)) event.preventDefault(); };
-    wc.on('will-navigate', guard);
-    wc.on('will-redirect', guard);
-    // Signed in = we are back on roseutils (past its /auth/ hops) AND the API
-    // answers. Probing the API rather than trusting the URL keeps this honest.
-    let probing = false;
-    wc.on('did-navigate', async (_e, url) => {
-      let u; try { u = new URL(url); } catch { return; }
-      if (u.origin !== ROSE_ORIGIN || u.pathname.startsWith('/auth/') || probing) return;
-      probing = true;
-      const r = await rawGet(ROSE_PROBE);
-      probing = false;
-      if (!r.ok) return;
-      roseAuthChanged(true);
-      if (!win.isDestroyed()) win.close();
-    });
-    win.on('closed', () => { if (roseWin === win) roseWin = null; });
-    win.loadURL(`${ROSE_BASE}/auth/discord`);
-  });
-  ipcMain.handle('rose-logout', async () => {
-    if (roseWin && !roseWin.isDestroyed()) roseWin.close();
-    await roseSes.clearStorageData();
-    roseAuthChanged(false);
-  });
   // {type}/{id} routes validate their two numeric args; return status 0 on bad input.
   const itemRoute = (suffix, ttl, metric = 'min_price') => async (_e, type, num) => {
     const t = Number(type), n = Number(num);
@@ -437,11 +364,39 @@ function createOverlay() {
   // date list changes at most daily → 1 h.
   ipcMain.handle('market', itemRoute('history?is_selling=1', 30 * 60 * 1000));
   ipcMain.handle('market-quantity', itemRoute('quantity-history', 30 * 60 * 1000, 'quantity'));
-  // per_page unbounded: the whole market snapshot (~3.2k items) in one page — the
-  // Market section prices its board/trending/watchlist off this single fetch. The
-  // response is schema-normalized before the privileged renderer sees it.
-  ipcMain.handle('market-prices', async () =>
-    normalizeSnapshotResponse(await roseGet('/api/market/prices?per_page=10000', 10 * 60 * 1000)));
+  // The whole market snapshot prices the board, trending and watchlist. The API
+  // pages it at 100 rows whatever per_page asks for (~4.1k items -> ~42 pages,
+  // checked 2026-12): page 1 reports last_page, the rest come 4 at a time. Each
+  // page caches on its own path, so a retry only refetches the pages that
+  // failed. Any missing page fails the whole board rather than showing a partial
+  // one as if it were complete. Normalized before the privileged renderer sees it.
+  const SNAP_TTL = 10 * 60 * 1000, SNAP_MAX_PAGES = 100, SNAP_PARALLEL = 4;
+  const snapPage = (n) => roseGet(`/api/market/prices?per_page=100&page=${n}`, SNAP_TTL);
+  const marketSnapshot = async () => {
+    const first = await snapPage(1);
+    if (!first.ok || !Array.isArray(first.data && first.data.data)) return first;
+    const last = Math.min(Number(first.data.last_page) || 1, SNAP_MAX_PAGES);
+    const rows = first.data.data.slice();
+    for (let n = 2; n <= last; n += SNAP_PARALLEL) {
+      const batch = [];
+      for (let k = n; k < n + SNAP_PARALLEL && k <= last; k++) batch.push(snapPage(k));
+      for (const r of await Promise.all(batch)) {
+        if (!r.ok || !Array.isArray(r.data && r.data.data)) return { ok: false, status: r.status || 0, data: null };
+        rows.push(...r.data.data);
+      }
+    }
+    // Pages are read live, so a market update mid-read can shift a row from one
+    // page onto the next and it arrives twice. Keep the first copy.
+    const seen = new Set();
+    const unique = rows.filter((row) => {
+      const key = row && `${row.item_type}:${row.item_id}:${row.is_selling}`;
+      if (!key || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    return { ok: true, status: first.status, data: { data: unique } };
+  };
+  ipcMain.handle('market-prices', async () => normalizeSnapshotResponse(await marketSnapshot()));
   ipcMain.handle('market-dates', () => roseGet('/api/market/available-dates', 60 * 60 * 1000));
 
   // Home news feed: YouTube uploads via public RSS (config.youtubeChannels).
